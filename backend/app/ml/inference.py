@@ -1,98 +1,118 @@
 import os
-import joblib
-import pandas as pd
+import threading
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import date, timedelta
+from functools import lru_cache
+
+import joblib
+import numpy as np
+import pandas as pd
 from sqlalchemy.orm import Session
-from ..core.database import SessionLocal
-from ..models import ProductVariant, Product
-from .features import is_holiday_or_campaign
+from threadpoolctl import ThreadpoolController
 
-def get_model():
-    model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "artifacts", "demand_model.joblib")
-    if not os.path.exists(model_path):
-        raise FileNotFoundError(f"Model not found at {model_path}")
-    return joblib.load(model_path)
+from ..core.config import settings
+from ..core.errors import AppError
+from .features import (
+    FEATURES, HISTORY_DAYS, WINDOW, add_calendar_features, history_matrix, last_sales_day, load_sales, load_variants,
+)
 
-def get_latest_sales(db: Session, variant_id: int, days: int = 14):
-    from sqlalchemy import text
-    query = """
-    SELECT o.order_date, SUM(d.quantity) as daily_sales
-    FROM sales_orders o
-    JOIN sales_details d ON o.id = d.order_id
-    WHERE d.variant_id = :variant_id
-    GROUP BY o.order_date
-    ORDER BY o.order_date DESC
-    LIMIT :days
-    """
-    result = db.execute(text(query), {"variant_id": variant_id, "days": days}).fetchall()
-    
-    sales = []
-    for r in result:
-        sales.append({"order_date": r[0], "daily_sales": r[1]})
-        
-    return pd.DataFrame(sales)
+_cache: dict = {"key": None, "bundle": None}
+_lock = threading.Lock()
 
-def predict_demand(sku_id: int, target_period_days: int) -> float:
-    db = SessionLocal()
+
+@lru_cache
+def _threads() -> ThreadpoolController:
+    # Tạo ở lần dự báo đầu tiên, khi thư viện của mô hình đã được nạp
+    return ThreadpoolController()
+
+
+@contextmanager
+def one_thread():
+    """Dữ liệu nhỏ nên chia nhiều luồng không lợi, còn chậm hơn hẳn khi máy đang bận."""
+    with _threads().limit(limits=1, user_api="openmp"):
+        yield
+
+
+def load_bundle() -> dict:
+    """Nạp mô hình một lần rồi giữ trong bộ nhớ; tự nạp lại khi tệp thay đổi."""
+    path = settings.MODEL_PATH
     try:
-        variant = db.query(ProductVariant).filter(ProductVariant.id == sku_id).first()
-        if not variant:
-            raise ValueError("Variant not found")
-            
-        product = db.query(Product).filter(Product.id == variant.product_id).first()
-        release_date = product.release_date
-        
-        # Get historical sales to compute rolling means
-        recent_sales_df = get_latest_sales(db, sku_id, 14)
-        if len(recent_sales_df) < 1:
-            rolling_mean_7d = 0
-            rolling_mean_14d = 0
-        else:
-            rolling_mean_7d = recent_sales_df.head(7)['daily_sales'].mean()
-            rolling_mean_14d = recent_sales_df['daily_sales'].mean()
-            
-        model = get_model()
-        
-        total_predicted = 0.0
-        current_date = date.today()
-        
-        features_list = []
-        
-        for i in range(target_period_days):
-            target_date = current_date + timedelta(days=i)
-            days_since_release = (target_date - release_date).days
-            
-            # Predict with average zero discount for future baseline
-            import math
-            features = {
-                'variant_id': variant.id,
-                'base_price': variant.base_price,
-                'days_since_release': days_since_release,
-                'expected_decay': math.exp(-0.002 * days_since_release),
-                'discount_rate': 0.0,
-                'is_holiday_or_campaign': is_holiday_or_campaign(target_date),
-                'rolling_mean_7d': rolling_mean_7d,
-                'rolling_mean_14d': rolling_mean_14d,
-                'day_of_week': target_date.weekday(),
-                'month': target_date.month
-            }
-            features_list.append(features)
-            
-        df_pred = pd.DataFrame(features_list)
-        
-        preds = model.predict(df_pred)
-        total_predicted = float(preds.sum())
-        
-        return total_predicted
-    finally:
-        db.close()
+        key = (path, os.stat(path).st_mtime_ns)
+    except FileNotFoundError:
+        raise AppError("Chưa có mô hình dự báo. Hãy huấn luyện trước: python -m backend.app.ml.train", 503)
+    with _lock:
+        if _cache["key"] != key:
+            bundle = joblib.load(path)
+            if not isinstance(bundle, dict) or "promo_profile" not in bundle:
+                raise AppError("Tệp mô hình thuộc phiên bản cũ. Hãy huấn luyện lại: python -m backend.app.ml.train", 503)
+            _cache.update(bundle=bundle, key=key)
+        return _cache["bundle"]
 
-if __name__ == "__main__":
-    # Test inference
-    db = SessionLocal()
-    variant = db.query(ProductVariant).first()
-    db.close()
-    
-    if variant:
-        demand = predict_demand(variant.id, 7)
-        print(f"Predicted demand for SKU '{variant.sku}' in next 7 days: {demand:.2f} units")
+
+def usual_discount(profile: dict, month: int, flag: int) -> float:
+    if (month, flag) in profile:
+        return profile[(month, flag)]
+    same_kind = [v for (_, f), v in profile.items() if f == flag]
+    return float(np.mean(same_kind)) if same_kind else 0.0
+
+
+def forecast(
+    model, profile: dict, variants: pd.DataFrame, history: np.ndarray, start: date, horizon: int,
+    discount: float | None = None,
+) -> np.ndarray:
+    """Dự báo từng ngày, trả về ma trận (số SKU, horizon).
+
+    Dự báo cuốn chiếu: kết quả của ngày trước được đưa vào trung bình trượt của ngày sau.
+    discount=None nghĩa là dùng mức chiết khấu thông thường của thời điểm đó trong năm.
+    """
+    if variants.empty:
+        return np.zeros((0, horizon))
+    history = history.copy()
+    out = np.zeros((len(variants), horizon))
+    for i in range(horizon):
+        day = pd.Timestamp(start + timedelta(days=i))
+        X = add_calendar_features(variants.assign(order_date=day))
+        X["discount_rate"] = (
+            usual_discount(profile, day.month, X["is_holiday_or_campaign"].iloc[0]) if discount is None else discount
+        )
+        known = ~np.isnan(history)
+        for window in (7, WINDOW):
+            total = np.nansum(history[:, -window:], axis=1)
+            X[f"rolling_mean_{window}d"] = total / np.maximum(known[:, -window:].sum(axis=1), 1)
+        with one_thread():
+            predicted = np.maximum(model.predict(X[FEATURES]), 0.0)
+        predicted[X["days_since_release"].to_numpy() < 0] = 0.0
+        out[:, i] = predicted
+        history = np.column_stack([history[:, 1:], predicted])
+    return out
+
+
+@dataclass
+class ForecastContext:
+    """Dữ liệu đầu vào đã đọc sẵn, dùng lại được cho nhiều kịch bản chiết khấu."""
+
+    bundle: dict
+    variants: pd.DataFrame
+    history: np.ndarray
+    today: date
+    index: dict = field(init=False)
+
+    def __post_init__(self):
+        self.index = {int(v): i for i, v in enumerate(self.variants["variant_id"])}
+
+    def demand(self, horizon: int, discount: float | None = None, variant_id: int | None = None) -> np.ndarray:
+        rows = slice(None) if variant_id is None else [self.index[variant_id]]
+        return forecast(
+            self.bundle["model"], self.bundle["promo_profile"], self.variants.iloc[rows].reset_index(drop=True),
+            self.history[rows], self.today, horizon, discount,
+        ).sum(axis=1)
+
+
+def load_context(db: Session, today: date | None = None) -> ForecastContext:
+    today = today or date.today()
+    bundle = load_bundle()
+    variants = load_variants(db)
+    end = last_sales_day(db, before=today) or today - timedelta(days=1)
+    sales = load_sales(db, start=end - timedelta(days=HISTORY_DAYS), end=end)
+    return ForecastContext(bundle, variants, history_matrix(sales, variants, end), today)

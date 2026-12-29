@@ -1,90 +1,78 @@
-# 📱 Phone Management ERP System - Tích hợp AI Dự báo Nhu cầu (Smart Replenishment)
+# 📱 Hệ thống quản lý kho điện thoại
 
-Dự án Hệ thống quản lý chuỗi bán lẻ điện thoại (ERP) tích hợp mô hình Machine Learning dự báo nhu cầu bán hàng và tự động hoá quy trình nhập/xuất kho, được thiết kế chuẩn mực theo Clean Architecture.
+Quản lý kho tới từng IMEI, dự báo nhu cầu bằng học máy và đề xuất nhập hàng (có tối ưu bằng giải thuật di truyền).
 
-## 🚀 Tính năng nổi bật
-- **Quản lý danh mục & Tồn kho:** Quản lý bằng mã IMEI chi tiết (Serialized Inventory).
-- **Trí tuệ nhân tạo (AI):** Ứng dụng thuật toán Random Forest Regressor phân tích lịch sử bán hàng, chu kỳ tuổi đời sản phẩm, và hiệu ứng ngày lễ để dự báo nhu cầu chính xác (R² Score ~ 0.88).
-- **Gợi ý đặt hàng thông minh (Smart Replenishment):** Áp dụng công thức Lead Time Demand và Safety Stock để gợi ý điểm tái đặt hàng (Reorder Point) tối ưu.
-- **What-If Analysis:** Mô phỏng sự thay đổi của nhu cầu thị trường khi thay đổi các biến số như chiến dịch giảm giá.
-- **Giao diện trực quan:** Bảng điều khiển bằng Streamlit tương tác thời gian thực với Backend FastAPI.
+- Yêu cầu và quy tắc nghiệp vụ: [PROJECT_SPEC.md](PROJECT_SPEC.md)
+- Những chỗ tiểu luận cần cập nhật theo code mới: [docs/CAP_NHAT_TIEU_LUAN.md](docs/CAP_NHAT_TIEU_LUAN.md)
 
-## ⚙️ Cài đặt & Khởi động
+## Chạy thử nhanh (không cần Docker, không cần MySQL)
 
-### Yêu cầu hệ thống
-- Python 3.10+
-- Docker & Docker Compose (hoặc MySQL Server 8.0 chạy local)
+Cần Python 3.10 trở lên. Trên Windows:
 
-### Bước 1: Clone và thiết lập môi trường
-```bash
-git clone https://github.com/NguyenMinhTuanTesting/PTIT-Smart-Phone-Inventory.git
-cd phone-management-erp
-python -m venv venv
-
-# Kích hoạt môi trường ảo:
-# Trên Windows:
-.\venv\Scripts\activate
-# Trên macOS/Linux:
-source venv/bin/activate
-
-# Cài đặt thư viện:
-pip install -r requirements.txt
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python scripts\run_demo.py
 ```
 
-### Bước 2: Thiết lập Cơ sở dữ liệu (MySQL)
-Khởi động container MySQL được cấu hình sẵn trong `docker-compose.yml`:
-```bash
-docker-compose up -d
-```
-> *Lưu ý: Nếu không sử dụng Docker, bạn có thể tự cài MySQL và sửa chuỗi kết nối trong file `backend/app/core/config.py`.*
+Lần đầu mất khoảng 1 phút để tạo dữ liệu và huấn luyện. Sau đó mở <http://127.0.0.1:8501>.
 
-### Bước 3: Đổ dữ liệu giả lập (Seed Data)
-Sinh ra hơn 70.000 dòng dữ liệu lịch sử bán hàng trong vòng 2 năm để phục vụ việc huấn luyện mô hình:
-```bash
-python scripts/seed_data.py
-```
+| Tài khoản | Vai trò | Dùng được |
+|---|---|---|
+| `quanly` | Quản lý | Tất cả |
+| `kho` | Nhân viên kho | Tồn kho, nhập kho, nhận hàng theo đơn, báo máy lỗi |
+| `banhang` | Nhân viên bán hàng | Tồn kho, xuất bán, lịch sử bán |
 
-### Bước 4: Huấn luyện Mô hình Machine Learning
-Tiến hành huấn luyện mô hình Random Forest dự báo nhu cầu:
-```bash
-python -m backend.app.ml.train
-```
+Mật khẩu là giá trị `DEMO_PASSWORD` trong `.env`, mặc định `demo12345`.
+Chạy `run_demo.py --reset` để xóa dữ liệu demo và làm lại từ đầu.
 
-### Bước 5: Khởi động Backend API Server (FastAPI)
-Chạy server API ở cổng 8000:
-```bash
-uvicorn backend.app.main:app --reload
-```
-> API Docs (Swagger UI) sẽ có tại: `http://127.0.0.1:8000/docs`
+## Chạy với MySQL
 
-### Bước 6: Khởi động Giao diện Dashboard (Streamlit)
-Mở một Terminal mới (nhớ kích hoạt lại `venv`) và chạy:
-```bash
-streamlit run frontend/main.py
-```
-> Trình duyệt sẽ tự động mở giao diện tại `http://localhost:8501`.
-
----
-
-## 🧪 Chạy Smoke Test (E2E Testing)
-Để đảm bảo toàn bộ luồng nghiệp vụ từ Đầu đến Cuối (End-to-End) bao gồm DB -> Mô hình dự báo -> Khởi tạo Đơn nhập kho (PO) hoạt động tốt:
-```bash
-python scripts/smoke_test.py
+```powershell
+copy .env.example .env      # rồi mở .env, thay mật khẩu và JWT_SECRET
+docker compose up -d --wait # hoặc dùng MySQL có sẵn, sửa MYSQL_* trong .env
+.\.venv\Scripts\python scripts\seed_data.py
+.\.venv\Scripts\python -m backend.app.ml.train
+.\.venv\Scripts\python -m uvicorn backend.app.main:app
 ```
 
----
+Mở cửa sổ khác để chạy giao diện, và cửa sổ thứ ba nếu muốn chạy tác vụ định kỳ:
 
-## 📖 Bảng tài liệu API Endpoints chính
+```powershell
+.\.venv\Scripts\python -m streamlit run frontend/main.py
+.\.venv\Scripts\python -m backend.app.scheduler
+```
 
-| Endpoint | HTTP Method | Mô tả (Chức năng) |
-|----------|------------|---------------------|
-| `/api/v1/products/` | `GET` | Lấy danh sách toàn bộ sản phẩm và các biến thể SKU. |
-| `/api/v1/products/{id}` | `GET` | Lấy chi tiết một sản phẩm theo ID. |
-| `/api/v1/inventory/stock/{variant_id}` | `GET` | Tra cứu số lượng tồn kho khả dụng của một SKU. |
-| `/api/v1/inventory/inbound` | `POST` | Nhập kho (nhận List IMEI từ nhà cung cấp). |
-| `/api/v1/inventory/outbound` | `POST` | Xuất kho bán hàng (khóa IMEI, tạo Sales Order). |
-| `/api/v1/replenishment/suggestions` | `GET` | Gọi mô hình AI tính toán và sinh danh sách gợi ý nhập kho (kèm độ ưu tiên). |
-| `/api/v1/replenishment/create-po` | `POST` | Tạo nhanh Đơn đặt hàng (Purchase Order) tự động từ gợi ý của AI. |
+- Tài liệu API (Swagger): <http://127.0.0.1:8000/docs>
+- `seed_data.py` không ghi đè dữ liệu có sẵn. Thêm `--reset` để **xóa toàn bộ** và tạo lại.
+- **Nâng cấp từ bản cũ**: cấu trúc bảng đã thay đổi, cần chạy `seed_data.py --reset` rồi huấn luyện lại. Nếu volume Docker cũ
+  được tạo với mật khẩu trống thì phải tạo lại volume, vì MySQL chỉ đặt mật khẩu ở lần khởi tạo đầu tiên.
+- **Dùng với dữ liệu thật** (không tạo dữ liệu mô phỏng): thay `seed_data.py` bằng `python -m alembic upgrade head` rồi
+  `python scripts/create_manager.py`. Cần ít nhất 60 ngày lịch sử bán mới huấn luyện được; muốn dự báo đúng mùa vụ thì cần từ một năm.
+- Khi sửa model: `python -m alembic revision --autogenerate -m "mô tả"` rồi `python -m alembic upgrade head`.
 
----
-**Phát triển bởi PTIT Team.**
+## Kiểm thử
+
+```powershell
+.\.venv\Scripts\python -m pytest              # SQLite tạm
+.\.venv\Scripts\python scripts\smoke_test.py  # đầu - cuối, có tạo dữ liệu trong CSDL đang cấu hình
+.\.venv\Scripts\python scripts\benchmark_ga.py
+```
+
+Để chạy pytest trên MySQL, đặt `TEST_DATABASE_URL` trỏ tới một CSDL **chỉ dùng để test** (mọi bảng trong đó sẽ bị xóa).
+
+## Cấu trúc
+
+```
+backend/app/
+  api/v1/endpoints/  auth, products (danh mục), inventory, orders, replenishment, ml
+  services/          quy tắc nghiệp vụ; optimizer.py là giải thuật di truyền
+  ml/                features (đặc trưng), models, train, inference
+  models/ schemas/   bảng CSDL và kiểm tra dữ liệu vào/ra
+  core/              cấu hình, kết nối, đăng nhập, lỗi
+  scheduler.py       tác vụ định kỳ
+  tests/
+frontend/            giao diện Streamlit, chỉ gọi API
+migrations/          phiên bản cấu trúc CSDL (Alembic)
+scripts/             run_demo, seed_data, create_manager, smoke_test, benchmark_ga, verify_sales, check_db_connection
+```

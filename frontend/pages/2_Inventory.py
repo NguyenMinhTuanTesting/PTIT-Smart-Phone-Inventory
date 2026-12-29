@@ -1,85 +1,107 @@
-import streamlit as st
-import requests
 import pandas as pd
-from sqlalchemy import create_engine
-import os, sys
+import streamlit as st
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
-from backend.app.core.config import settings
+from api_client import STATUS, blanks, get, money, parse_imeis, start_page, submit, variants
 
-engine = create_engine(settings.DATABASE_URL)
-API_URL = "http://127.0.0.1:8000/api/v1"
+user = start_page("📦 Nhập / xuất kho")
+role = user["role"]
+can_receive, can_sell = role in ("MANAGER", "WAREHOUSE"), role in ("MANAGER", "SALES")
+skus = variants()
+stock = get("/inventory/stock")
+in_stock = {s["sku"]: s["in_stock_quantity"] for s in stock}
 
-st.title("📦 Quản lý Xuất / Nhập kho")
 
-# Fetch SKUs
-query = "SELECT id, sku, base_price FROM product_variants"
-df_skus = pd.read_sql(query, engine)
-sku_options = {row['sku']: row['id'] for _, row in df_skus.iterrows()}
-sku_prices = {row['id']: row['base_price'] for _, row in df_skus.iterrows()}
+def stock_tab():
+    st.dataframe(
+        pd.DataFrame(stock)[["sku", "product_name", "in_stock_quantity", "on_order_quantity"]].rename(columns={
+            "sku": "SKU", "product_name": "Sản phẩm", "in_stock_quantity": "Trong kho", "on_order_quantity": "Đang về",
+        }) if stock else pd.DataFrame(),
+        hide_index=True, width="stretch",
+    )
 
-tab1, tab2 = st.tabs(["Nhập Kho (Inbound)", "Xuất Kho (Outbound)"])
 
-with tab1:
-    st.subheader("Tạo Phiếu Nhập Kho")
-    with st.form("inbound_form"):
-        selected_sku = st.selectbox("Chọn SKU", list(sku_options.keys()))
+def inbound_tab():
+    st.caption("Dùng khi nhập hàng không qua đơn đặt hàng. Hàng về theo đơn thì nhận ở trang Đơn hàng.")
+    # SKU nằm ngoài form để giá gợi ý đổi theo ngay khi chọn SKU khác
+    sku = st.selectbox("SKU", list(skus), key="in_sku")
+    with st.form("inbound"):
         supplier = st.text_input("Nhà cung cấp", "Nhà phân phối chính hãng")
-        quantity = st.number_input("Số lượng", min_value=1, value=10)
-        price = st.number_input("Giá nhập (VNĐ)", min_value=1000.0, value=float(sku_prices.get(sku_options.get(selected_sku, 1), 10000000)))
-        
-        imeis_text = st.text_area("Danh sách IMEI (Mỗi dòng 1 IMEI, 15 ký tự)", 
-                                  help="Nếu để trống, hệ thống sẽ tự sinh giả lập.")
-        
-        submitted = st.form_submit_button("Tiến hành Nhập kho")
-        if submitted:
-            variant_id = sku_options[selected_sku]
-            
-            imeis = []
-            if imeis_text.strip():
-                imeis = [i.strip() for i in imeis_text.split('\n') if i.strip()]
+        price = st.number_input(
+            "Giá nhập một máy (đ)", min_value=1, step=100_000, value=max(1, round(skus[sku]["base_price"] * 0.7)),
+            key=f"in_price_{sku}",
+        )
+        text = st.text_area("Danh sách IMEI, mỗi dòng một IMEI gồm 15 chữ số", height=180)
+        if st.form_submit_button("Nhập kho", type="primary"):
+            imeis = parse_imeis(text)
+            if not imeis:
+                st.error("Hãy nhập ít nhất một IMEI.")
             else:
-                import random, string
-                for _ in range(quantity):
-                    imeis.append(''.join(random.choices(string.ascii_uppercase + string.digits, k=15)))
-            
-            if len(imeis) != quantity:
-                st.error("Số lượng IMEI phải bằng số lượng nhập.")
-            else:
-                payload = {
-                    "variant_id": variant_id,
-                    "supplier": supplier,
-                    "price": price,
-                    "imeis": imeis
-                }
-                res = requests.post(f"{API_URL}/inventory/inbound", json=payload)
-                if res.status_code == 200:
-                    st.success("Nhập kho thành công!")
-                else:
-                    st.error(f"Lỗi: {res.text}")
+                submit(
+                    "POST", "/inventory/inbound", success=f"Đã nhập {len(imeis)} máy {sku}.",
+                    json={"variant_id": skus[sku]["id"], "supplier": supplier, "price": price, "imeis": imeis},
+                )
 
-with tab2:
-    st.subheader("Xuất Kho Bán Hàng")
-    with st.form("outbound_form"):
-        selected_sku_out = st.selectbox("Chọn SKU xuất", list(sku_options.keys()))
-        customer = st.text_input("Khách hàng", "Khách vãng lai")
-        quantity_out = st.number_input("Số lượng xuất", min_value=1, value=1)
-        discount = st.slider("Chiết khấu", 0.0, 0.5, 0.0)
-        
-        submitted_out = st.form_submit_button("Tiến hành Xuất bán")
-        if submitted_out:
-            variant_id = sku_options[selected_sku_out]
-            price_out = sku_prices[variant_id]
-            
-            payload = {
-                "variant_id": variant_id,
-                "customer_info": customer,
-                "price": price_out,
-                "quantity": quantity_out,
-                "discount": discount
-            }
-            res = requests.post(f"{API_URL}/inventory/outbound", json=payload)
-            if res.status_code == 200:
-                st.success(f"Xuất kho thành công! Order ID: {res.json().get('order_id')}")
-            else:
-                st.error(f"Lỗi: {res.text}")
+
+def outbound_tab():
+    sku = st.selectbox("SKU", list(skus), key="out_sku")
+    left, middle = st.columns(2)
+    left.metric("Còn trong kho", f"{in_stock[sku]} máy")
+    middle.metric("Giá niêm yết", money(skus[sku]["base_price"]))
+    if in_stock[sku] == 0:
+        st.warning("SKU này đã hết hàng.")
+        return
+    customer = st.text_input("Khách hàng", "Khách vãng lai")
+    quantity = st.number_input("Số lượng", min_value=1, max_value=in_stock[sku], value=1, key=f"out_qty_{sku}")
+    discount = st.slider("Chiết khấu (%)", 0, 50, 0)
+    st.write(f"Thành tiền: **{money(skus[sku]['base_price'] * quantity * (1 - discount / 100))}**")
+    if st.button("Xuất bán", type="primary"):
+        submit(
+            "POST", "/inventory/outbound",
+            success="Đã xuất bán. Mã đơn {order_id}, IMEI: {imeis}",
+            json={
+                "variant_id": skus[sku]["id"], "customer_info": customer,
+                "quantity": quantity, "discount": discount / 100,
+            },
+        )
+
+
+def lookup_tab():
+    left, middle = st.columns(2)
+    imei = left.text_input("Tìm theo IMEI (có thể nhập vài số đầu)")
+    status = middle.selectbox("Trạng thái", ["", "IN_STOCK", "SOLD", "DEFECTIVE"], format_func=lambda s: STATUS.get(s, "Tất cả"))
+    items = get("/inventory/items", imei=imei.strip() or None, status=status or None, limit=200)
+    if not items:
+        st.info("Không tìm thấy máy nào.")
+        return
+    st.dataframe(
+        pd.DataFrame(blanks(items, "sales_order_id", "purchase_order_id", "defect_note")).assign(status=lambda d: d["status"].map(STATUS)).rename(columns={
+            "imei": "IMEI", "sku": "SKU", "product_name": "Sản phẩm", "status": "Trạng thái",
+            "sales_order_id": "Đơn bán", "purchase_order_id": "Phiếu nhập", "defect_note": "Ghi chú lỗi",
+        }),
+        hide_index=True, width="stretch",
+    )
+    st.caption("Hiển thị tối đa 200 máy mới nhất.")
+    if can_receive:
+        with st.form("defective", clear_on_submit=False):
+            st.write("**Báo máy lỗi** (máy sẽ không còn bán được)")
+            bad = st.text_input("IMEI máy lỗi")
+            note = st.text_input("Mô tả lỗi")
+            if st.form_submit_button("Chuyển sang máy lỗi"):
+                if not bad.strip().isdigit() or not note.strip():
+                    st.error("Hãy nhập đủ IMEI (chỉ gồm chữ số) và mô tả lỗi.")
+                else:
+                    submit(
+                        "POST", f"/inventory/items/{bad.strip()}/defective",
+                        success="Đã chuyển máy sang trạng thái lỗi.", json={"note": note},
+                    )
+
+
+sections = [("Tồn kho", stock_tab)]
+if skus and can_sell:
+    sections.append(("Xuất bán", outbound_tab))
+if skus and can_receive:
+    sections.append(("Nhập kho", inbound_tab))
+sections.append(("Tra cứu IMEI", lookup_tab))
+for tab, (_, draw) in zip(st.tabs([name for name, _ in sections]), sections):
+    with tab:
+        draw()

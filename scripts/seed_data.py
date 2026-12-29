@@ -1,36 +1,68 @@
-import sys
+"""Tạo danh mục, 3 tài khoản mẫu và 2 năm lịch sử bán hàng mô phỏng.
+
+python scripts/seed_data.py                        # lịch sử kết thúc vào hôm qua
+python scripts/seed_data.py --end-date 2026-09-28  # đúng khoảng thời gian trong tiểu luận
+python scripts/seed_data.py --low-stock             # tồn kho thấp để thấy ngay đề xuất nhập
+python scripts/seed_data.py --reset                 # XÓA dữ liệu cũ rồi tạo lại
+"""
+import argparse
+import datetime
+import hashlib
 import os
 import random
-import datetime
-import uuid
-import math
-from sqlalchemy import create_engine, insert
+import sys
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import insert, inspect, text
 from sqlalchemy.orm import sessionmaker
 
-# Add the parent directory to sys.path
-current_dir = os.path.dirname(os.path.abspath(__file__))
-project_root = os.path.dirname(current_dir)
-sys.path.append(project_root)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from backend.app.core.config import settings
+from backend.app.core.config import PROJECT_ROOT, settings
+from backend.app.core.database import engine
+from backend.app.core.security import hash_password
 from backend.app.models import (
-    Base, Brand, Product, ProductVariant, 
-    InventoryItem, ItemStatus, SalesOrder, SalesDetail
+    Base, Brand, InventoryItem, Product, ProductVariant, Role, SalesDetail, SalesOrder, User,
 )
 
-def generate_imei():
-    return str(uuid.uuid4()).replace("-", "")[:15].upper()
+DEMO_USERS = [
+    ("quanly", "Quản lý cửa hàng", Role.MANAGER),
+    ("kho", "Nhân viên kho", Role.WAREHOUSE),
+    ("banhang", "Nhân viên bán hàng", Role.SALES),
+]
 
-def seed_data():
+
+def generate_imei(serial: int) -> str:
+    """IMEI 15 chữ số, chữ số cuối là số kiểm tra Luhn như IMEI thật."""
+    body = f"35{serial:012d}"
+    total = sum(sum(divmod(int(c) * (2 if i % 2 else 1), 10)) for i, c in enumerate(body))
+    return body + str(-total % 10)
+
+
+def seed_data(end_date: datetime.date | None = None, reset: bool = False, low_stock: bool = False, seed: int = 42):
+    if not settings.DEMO_PASSWORD:
+        raise SystemExit("Hãy khai báo DEMO_PASSWORD trong tệp .env (mật khẩu của các tài khoản mẫu)")
+    random.seed(seed)
+    end_date = end_date or datetime.date.today() - datetime.timedelta(days=1)
+
     print("Connecting to DB and creating tables...")
-    engine = create_engine(settings.DATABASE_URL)
-    
-    # Create all tables (acts as auto-migration for now)
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
-    
+    if inspect(engine).has_table("brands"):
+        if not reset:
+            raise SystemExit("CSDL đã có dữ liệu. Thêm --reset nếu muốn XÓA toàn bộ và tạo lại.")
+        Base.metadata.drop_all(engine)
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    command.upgrade(Config(str(PROJECT_ROOT / "alembic.ini")), "head")
+
     Session = sessionmaker(bind=engine)
     session = Session()
+
+    password_hash = hash_password(settings.DEMO_PASSWORD)
+    session.add_all(
+        User(username=u, full_name=n, role=role, password_hash=password_hash, is_active=True)
+        for u, n, role in DEMO_USERS
+    )
 
     print("Seeding Brands...")
     brand_names = ["Apple", "Samsung", "Xiaomi", "OPPO", "Vivo"]
@@ -117,7 +149,6 @@ def seed_data():
     print("Generating 2 years of sales history (~730 days)...")
     variants = session.query(ProductVariant).all()
     
-    end_date = datetime.date(2026, 9, 28)
     start_date = end_date - datetime.timedelta(days=730)
 
     orders_to_insert = []
@@ -125,6 +156,7 @@ def seed_data():
     inventory_to_insert = []
     
     order_id_counter = 1
+    imei_serial = 0
 
     # To optimize insertion speed, we collect dicts
     for day_offset in range(731):
@@ -144,12 +176,8 @@ def seed_data():
                 continue # Product not released yet
                 
             # Base daily sales expectation - FIXED per variant so it's not random noise
-            import hashlib
             hash_val = int(hashlib.md5(str(v.id).encode()).hexdigest(), 16)
             base_sales = (hash_val % 10) + 10 # 10 to 19 base sales
-            
-            # Decay trend
-            decay = math.exp(-0.002 * days_since_launch)
             
             # Seasonal multiplier
             multiplier = 1.0
@@ -196,7 +224,7 @@ def seed_data():
                 for _ in range(sales_qty):
                     inventory_to_insert.append({
                         "variant_id": v.id,
-                        "imei": generate_imei(),
+                        "imei": generate_imei(imei_serial := imei_serial + 1),
                         "status": "SOLD",
                         "sales_order_id": order_id_counter
                     })
@@ -207,11 +235,11 @@ def seed_data():
     
     print("Generating Current Inventory (IN_STOCK)...")
     for v in variants:
-        current_stock = random.randint(30, 150)
+        current_stock = random.randint(0, 20) if low_stock else random.randint(30, 150)
         for _ in range(current_stock):
             inventory_to_insert.append({
                 "variant_id": v.id,
-                "imei": generate_imei(),
+                "imei": generate_imei(imei_serial := imei_serial + 1),
                 "status": "IN_STOCK",
                 "sales_order_id": None
             })
@@ -231,7 +259,14 @@ def seed_data():
         session.execute(insert(InventoryItem), inventory_to_insert[i:i+chunk_size])
 
     session.commit()
+    session.close()
     print("Database seeding completed successfully!")
+    print("Tài khoản mẫu: " + ", ".join(u for u, _, _ in DEMO_USERS) + " (mật khẩu: DEMO_PASSWORD trong .env)")
 
 if __name__ == "__main__":
-    seed_data()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--end-date", type=datetime.date.fromisoformat, help="Ngày bán cuối cùng (YYYY-MM-DD)")
+    parser.add_argument("--reset", action="store_true", help="Xóa toàn bộ dữ liệu cũ")
+    parser.add_argument("--low-stock", action="store_true", help="Tồn kho ban đầu thấp (0-20 máy) để thấy ngay đề xuất nhập")
+    args = parser.parse_args()
+    seed_data(args.end_date, args.reset, args.low_stock)

@@ -15,6 +15,8 @@ class InventoryItem(Base):
     imei: Mapped[str] = mapped_column(String(50), unique=True, index=True)
     status: Mapped[ItemStatus] = mapped_column(SQLEnum(ItemStatus), default=ItemStatus.IN_STOCK, index=True)
     sales_order_id: Mapped[int | None] = mapped_column(ForeignKey("sales_orders.id"), nullable=True, index=True)
+    purchase_order_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_orders.id"), nullable=True, index=True)
+    defect_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     
     variant = relationship("ProductVariant", back_populates="inventory_items")
     sales_order = relationship("SalesOrder", back_populates="inventory_items")
