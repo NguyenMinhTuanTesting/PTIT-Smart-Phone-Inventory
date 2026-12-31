@@ -5,17 +5,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from backend.app.core.database import SessionLocal
-from backend.app.ml.features import load_sales
+from backend.app.ml.features import is_holiday_or_campaign, load_sales
 
 
 def period(day):
-    if day.month == 2 and day.day <= 15:
-        return "Tết (1-15/2)"
     if day.month == 11 and (day.day >= 20 or day.day == 11):
         return "11/11 và Black Friday"
     if day.month in (8, 9):
         return "Tựu trường (8-9)"
-    return "Ngày thường"
+    return "Ba tuần trước Tết" if is_holiday_or_campaign(day) else "Ngày thường"
 
 
 def verify():

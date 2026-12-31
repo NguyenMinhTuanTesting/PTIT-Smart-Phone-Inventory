@@ -3,7 +3,6 @@
 Quản lý kho tới từng IMEI, dự báo nhu cầu bằng học máy và đề xuất nhập hàng (có tối ưu bằng giải thuật di truyền).
 
 - Yêu cầu và quy tắc nghiệp vụ: [PROJECT_SPEC.md](PROJECT_SPEC.md)
-- Những chỗ tiểu luận cần cập nhật theo code mới: [docs/CAP_NHAT_TIEU_LUAN.md](docs/CAP_NHAT_TIEU_LUAN.md)
 
 ## Chạy thử nhanh (không cần Docker, không cần MySQL)
 
@@ -12,7 +11,6 @@ Cần Python 3.10 trở lên và Git. Trên Windows:
 ```powershell
 git clone https://github.com/NguyenMinhTuanTesting/PTIT-Smart-Phone-Inventory.git
 cd PTIT-Smart-Phone-Inventory
-git checkout feat/hoan-thien-he-thong   # bỏ qua dòng này khi nhánh đã gộp vào main
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 .\.venv\Scripts\python scripts\run_demo.py
@@ -28,6 +26,14 @@ Lần đầu mất khoảng 1 phút để tạo dữ liệu và huấn luyện. 
 
 Mật khẩu là giá trị `DEMO_PASSWORD` trong `.env`, mặc định `demo12345`.
 Chạy `run_demo.py --reset` để xóa dữ liệu demo và làm lại từ đầu.
+
+## Dữ liệu mẫu
+
+`seed_data.py` tạo 2 năm hoạt động của một cửa hàng: 5 hãng, 34 SKU, khoảng 33.000 đơn bán lẻ, 140 đơn nhập và 35.000 IMEI.
+Nhu cầu thay đổi theo tuổi đời máy, ngày trong tuần, Tết Âm lịch, 11/11, Black Friday, mùa tựu trường và mức giảm giá.
+
+**Đây là dữ liệu mô phỏng.** Tên máy và thời điểm ra mắt dựa theo sản phẩm có trên thị trường, giá chỉ để tham khảo.
+Khách hàng, nhà phân phối, IMEI và mọi giao dịch đều sinh ngẫu nhiên.
 
 ## Chạy với MySQL
 

@@ -14,7 +14,7 @@ from backend.app.ml import train as train_module
 from backend.app.ml.features import build_calendar, extract_features, history_matrix, load_sales, load_variants
 from backend.app.ml.inference import forecast
 from backend.app.ml.models import TrendCorrection
-from backend.app.models import Base, ForecastLog, ModelRun, Role, SalesDetail, SalesOrder, User
+from backend.app.models import Base, ForecastLog, ModelRun, ProductVariant, Role, SalesDetail, SalesOrder, User
 from backend.app.scheduler import daily_job
 from backend.app.services.replenishment_service import classify, forecast_accuracy
 from scripts.seed_data import seed_data
@@ -140,7 +140,7 @@ def test_daily_job_and_accuracy(manager):
     daily_job()  # chạy lại trong ngày không nhân đôi dữ liệu
     today = date.today()
     with SessionLocal() as db:
-        assert db.query(ForecastLog).count() == 19
+        assert db.query(ForecastLog).count() == db.query(ProductVariant).count()
         assert forecast_accuracy(db, today + timedelta(days=6))["rows"] == []
         order = SalesOrder(order_date=today + timedelta(days=1), customer_info="x", total_amount=0)
         order.details.append(SalesDetail(variant_id=IP14, quantity=400, price=1, discount=0))
@@ -171,8 +171,9 @@ def test_training_through_api(manager):
     assert manager.post("ml/train").status_code == 202
     with SessionLocal() as db:
         assert db.query(ModelRun).count() == 2
+        variants = db.query(ProductVariant).count()
     assert manager.get("ml/metrics").json()["last_error"] is None
-    assert len(manager.get("replenishment/suggestions").json()) == 19
+    assert len(manager.get("replenishment/suggestions").json()) == variants
 
 
 def test_seed_refuses_to_overwrite(manager):

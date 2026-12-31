@@ -87,14 +87,14 @@ def test_receive_sell_and_double_click(user, api):
     for _ in range(10):
         slider.press("ArrowRight")
     app.idle()
-    expect(app.area).to_contain_text("72.000.000 đ")  # 2 × 40 triệu, giảm 10%
+    expect(app.area).to_contain_text("71.982.000 đ")  # 2 × 39,99 triệu, giảm 10%
     app.area.get_by_role("button", name="Xuất bán", exact=True).dblclick()
     app.sees("Đã xuất bán. Mã đơn")
     app.idle()
     assert app.current_tab() == "Xuất bán"  # không nhảy về tab đầu
     sale = api("/sales-orders?limit=1")
     assert sale["total"] == orders + 1, "bấm đúp không được bán hai lần"
-    assert (sale["items"][0]["total_amount"], sale["items"][0]["customer_info"]) == (72_000_000, "Khách E2E")
+    assert (sale["items"][0]["total_amount"], sale["items"][0]["customer_info"]) == (71_982_000, "Khách E2E")
     assert stock(api, sku)["in_stock_quantity"] == before - 2
 
 
@@ -166,7 +166,7 @@ def test_purchase_order_lifecycle(user, api):
     manager.sees("đang chờ duyệt")
     manager.idle()
     order = newest_po(api)
-    assert [x["quantity"] for x in order["lines"]] == [3] and order["total_amount"] == 3 * 14_000_000
+    assert [x["quantity"] for x in order["lines"]] == [3] and order["total_amount"] == 3 * 13_993_000
     assert len([o for o in api("/purchase-orders?status=PENDING") if o["lines"][0]["sku"] == sku]) == 1
 
     warehouse = user("kho").open("Đơn hàng")

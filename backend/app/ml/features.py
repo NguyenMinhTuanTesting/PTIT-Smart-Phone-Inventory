@@ -77,8 +77,12 @@ def closed_days(sold_days, start: date, end: date) -> set[date]:
     return closed
 
 
+# Mùng 1 Tết Âm lịch; ba tuần trước đó là mùa mua sắm cao điểm
+TET = [date(2024, 2, 10), date(2025, 1, 29), date(2026, 2, 17), date(2027, 2, 6), date(2028, 1, 26), date(2029, 2, 13), date(2030, 2, 3)]
+
+
 def is_holiday_or_campaign(day) -> int:
-    tet = day.month == 2 and day.day <= 15
+    tet = any(0 < (t - date(day.year, day.month, day.day)).days <= 21 for t in TET)
     sale = day.month == 11 and (day.day == 11 or day.day >= 20)
     back_to_school = day.month in (8, 9)
     return int(tet or sale or back_to_school)
