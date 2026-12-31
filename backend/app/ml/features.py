@@ -55,8 +55,9 @@ def load_sales(db: Session, start: date | None = None, end: date | None = None) 
     df = pd.DataFrame(query.all(), columns=["order_date", "variant_id", "daily_sales", "discount_rate"])
     df["order_date"] = pd.to_datetime(df["order_date"])
     df["daily_sales"] = df["daily_sales"].astype(float)
-    df["discount_rate"] = df["discount_rate"].astype(float)
-    return df
+    df["discount_rate"] = df["discount_rate"].astype(float).round(6)
+    # Mỗi CSDL trả về một thứ tự khác nhau; sắp lại để huấn luyện ở đâu cũng ra cùng kết quả
+    return df.sort_values(["order_date", "variant_id"], ignore_index=True)
 
 
 def closed_days(sold_days, start: date, end: date) -> set[date]:
