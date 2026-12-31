@@ -40,12 +40,12 @@ def load_bundle() -> dict:
     try:
         key = (path, os.stat(path).st_mtime_ns)
     except FileNotFoundError:
-        raise AppError("Chưa có mô hình dự báo. Hãy huấn luyện trước: python -m backend.app.ml.train", 503)
+        raise AppError("Chưa có mô hình dự báo. Vào trang Hiệu năng mô hình, bấm \"Huấn luyện lại\" (cần ít nhất 60 ngày lịch sử bán).", 503)
     with _lock:
         if _cache["key"] != key:
             bundle = joblib.load(path)
             if not isinstance(bundle, dict) or "promo_profile" not in bundle:
-                raise AppError("Tệp mô hình thuộc phiên bản cũ. Hãy huấn luyện lại: python -m backend.app.ml.train", 503)
+                raise AppError("Tệp mô hình thuộc phiên bản cũ. Vào trang Hiệu năng mô hình, bấm \"Huấn luyện lại\".", 503)
             _cache.update(bundle=bundle, key=key)
         return _cache["bundle"]
 

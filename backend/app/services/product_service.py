@@ -1,8 +1,10 @@
+from datetime import date, timedelta
 from typing import List, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
-from ..core.errors import Conflict, NotFound
+from ..core.errors import AppError, Conflict, NotFound
 from ..models import (
     Brand, ForecastLog, InventoryItem, Product, ProductVariant, PurchaseDetail, SalesDetail,
 )
@@ -37,7 +39,7 @@ def _save(db: Session, obj, data: dict):
 
 def _check_unique(db: Session, column, value: str, label: str, exclude_id: int | None = None):
     model = column.class_
-    query = db.query(model.id).filter(column == value)
+    query = db.query(model.id).filter(func.lower(column) == value.lower())
     if exclude_id is not None:
         query = query.filter(model.id != exclude_id)
     if query.first():
@@ -60,6 +62,13 @@ def delete_brand(db: Session, brand_id: int):
 def save_product(db: Session, data: ProductIn, product_id: int | None = None) -> Product:
     product = get_or_404(db, Product, product_id, "sản phẩm") if product_id else Product()
     get_or_404(db, Brand, data.brand_id, "hãng")
+    if not date(2000, 1, 1) <= data.release_date <= date.today() + timedelta(days=730):
+        raise AppError("Ngày ra mắt phải từ năm 2000 và không quá 2 năm tới")
+    same_name = db.query(Product.id).filter(
+        Product.brand_id == data.brand_id, func.lower(Product.name) == data.name.lower(), Product.id != (product_id or 0)
+    )
+    if same_name.first():
+        raise Conflict(f"Hãng này đã có sản phẩm '{data.name}'")
     return _save(db, product, data.model_dump())
 
 

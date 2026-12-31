@@ -207,7 +207,7 @@ def test_missing_or_old_model_gives_clear_message(manager, monkeypatch, tmp_path
         joblib.dump(content, path)
     monkeypatch.setattr(settings, "MODEL_PATH", str(path))
     res = manager.get("replenishment/suggestions")
-    assert res.status_code == 503 and "huấn luyện" in res.json()["detail"]
+    assert res.status_code == 503 and "huấn luyện" in res.json()["detail"].lower()
 
 
 def test_long_lead_time_is_consistent(manager):

@@ -3,7 +3,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from api_client import get, money, start_page, submit
+from api_client import MAX_PRICE, get, money, start_page, submit
 
 start_page("🗂️ Danh mục")
 NEW = "➕ Thêm mới"
@@ -54,7 +54,7 @@ with tab_sku:
                 "rom": c.text_input("ROM", value.get("rom", "")), "color": d.text_input("Màu", value.get("color", "")),
             }
             a, b, c, d = st.columns(4)
-            payload["base_price"] = a.number_input("Giá niêm yết (đ)", min_value=1, step=100_000, value=int(value.get("base_price", 10_000_000)))
+            payload["base_price"] = a.number_input("Giá niêm yết (đ)", min_value=1, max_value=MAX_PRICE, step=100_000, value=min(MAX_PRICE, max(1, int(value.get("base_price", 10_000_000)))))
             payload["lot_size"] = b.number_input("Lô giao (máy)", min_value=1, max_value=1000, value=value.get("lot_size", 1))
             payload["lead_time_days"] = c.number_input("Số ngày chờ hàng", min_value=1, max_value=90, value=value.get("lead_time_days"), placeholder="Mặc định")
             payload["service_z"] = d.number_input("Hệ số an toàn Z", min_value=0.0, max_value=4.0, value=value.get("service_z"), placeholder="Mặc định")

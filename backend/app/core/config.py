@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -40,8 +40,10 @@ class Settings(BaseSettings):
     def db_url(self) -> str:
         if self.DATABASE_URL:
             return self.DATABASE_URL
+        # quote chứ không phải quote_plus: quote_plus đổi dấu cách thành "+" và sẽ sai mật khẩu
+        user, password = quote(self.MYSQL_USER, safe=""), quote(self.MYSQL_PASSWORD, safe="")
         return (
-            f"mysql+pymysql://{quote_plus(self.MYSQL_USER)}:{quote_plus(self.MYSQL_PASSWORD)}"
+            f"mysql+pymysql://{user}:{password}"
             f"@{self.MYSQL_HOST}:{self.MYSQL_PORT}/{self.MYSQL_DATABASE}"
         )
 

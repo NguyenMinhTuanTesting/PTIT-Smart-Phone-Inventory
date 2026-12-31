@@ -3,22 +3,22 @@ from typing import List
 
 from pydantic import BaseModel, Field
 
+from .common import Id, Text
 from .inventory import ImeiList
-from .product import Text
 
 
 class POLineIn(BaseModel):
-    variant_id: int = Field(..., gt=0)
+    variant_id: Id
     quantity: int = Field(..., gt=0, le=10000)
 
 
 class CreatePORequest(BaseModel):
-    items: List[POLineIn] = Field(..., min_length=1)
+    items: List[POLineIn] = Field(..., min_length=1, max_length=1000)
     supplier: Text(255) = "Nhà phân phối chính hãng"
 
 
 class ReceiveRequest(ImeiList):
-    variant_id: int = Field(..., gt=0)
+    variant_id: Id
 
 
 class POLine(BaseModel):

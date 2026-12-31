@@ -124,6 +124,8 @@ def po_to_dict(po: PurchaseOrder) -> dict:
 def list_sales(
     db: Session, date_from: date | None, date_to: date | None, variant_id: int | None, skip: int, limit: int
 ) -> dict:
+    if date_from and date_to and date_from > date_to:
+        raise AppError("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc")
     query = (
         db.query(SalesOrder, SalesDetail, ProductVariant.sku)
         .join(SalesDetail, SalesDetail.order_id == SalesOrder.id)

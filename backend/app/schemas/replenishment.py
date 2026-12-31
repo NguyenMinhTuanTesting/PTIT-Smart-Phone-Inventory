@@ -3,6 +3,8 @@ from typing import List
 
 from pydantic import BaseModel, Field
 
+from .common import Id
+
 
 class ReplenishmentSuggestion(BaseModel):
     variant_id: int
@@ -18,7 +20,7 @@ class ReplenishmentSuggestion(BaseModel):
 
 
 class WhatIfRequest(BaseModel):
-    variant_id: int = Field(..., gt=0)
+    variant_id: Id
     discount: float = Field(..., ge=0, lt=1)
     horizon_days: int = Field(7, ge=1, le=30)
 

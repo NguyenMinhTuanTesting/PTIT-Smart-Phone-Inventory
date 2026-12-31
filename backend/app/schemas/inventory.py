@@ -4,7 +4,7 @@ from typing import List
 from pydantic import BaseModel, Field, field_validator
 
 from ..models import ItemStatus
-from .product import Text
+from .common import Id, Price, Text
 
 
 def check_imeis(imeis: List[str]) -> List[str]:
@@ -24,15 +24,15 @@ class ImeiList(BaseModel):
 
 
 class InboundRequest(ImeiList):
-    variant_id: int = Field(..., gt=0)
+    variant_id: Id
     supplier: Text(255)
-    price: float = Field(..., gt=0, allow_inf_nan=False)
+    price: Price
 
 
 class OutboundRequest(BaseModel):
     """Đơn giá không nhận từ phía gọi mà luôn lấy từ giá niêm yết trong CSDL."""
 
-    variant_id: int = Field(..., gt=0)
+    variant_id: Id
     customer_info: Text(255)
     quantity: int = Field(..., gt=0, le=10000)
     discount: float = Field(0.0, ge=0.0, lt=1.0)

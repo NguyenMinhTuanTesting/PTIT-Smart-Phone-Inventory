@@ -6,9 +6,10 @@ from sqlalchemy.orm import Session
 
 from ....core.database import get_db
 from ....core.errors import AppError, Conflict, NotFound
-from ....core.security import authenticate, create_token, current_user, hash_password, require
+from ....core.security import authenticate, create_token, current_user, find_user, hash_password, require
 from ....models import User
 from ....schemas.auth import Token, UserCreate, UserResponse, UserUpdate
+from ....schemas.common import Id
 
 router = APIRouter()
 
@@ -33,7 +34,7 @@ def list_users(db: Session = Depends(get_db)):
 
 @router.post("/users", response_model=UserResponse, status_code=201, dependencies=[Depends(require())])
 def create_user(req: UserCreate, db: Session = Depends(get_db)):
-    if db.query(User.id).filter(User.username == req.username).first():
+    if find_user(db, req.username):
         raise Conflict("Tên đăng nhập đã tồn tại")
     user = User(
         username=req.username, full_name=req.full_name, role=req.role,
@@ -46,7 +47,7 @@ def create_user(req: UserCreate, db: Session = Depends(get_db)):
 
 @router.patch("/users/{user_id}", response_model=UserResponse)
 def update_user(
-    user_id: int, req: UserUpdate, db: Session = Depends(get_db), manager: User = Depends(require())
+    user_id: Id, req: UserUpdate, db: Session = Depends(get_db), manager: User = Depends(require())
 ):
     user = db.get(User, user_id)
     if user is None:

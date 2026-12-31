@@ -1,5 +1,6 @@
 """Mọi trang giao diện chỉ nói chuyện với hệ thống qua tệp này, không truy cập thẳng CSDL."""
 import os
+import re
 
 import requests
 import streamlit as st
@@ -66,7 +67,7 @@ def call(method: str, path: str, **kwargs):
         raise ApiError(f"Không kết nối được máy chủ tại {API_URL}. Hãy kiểm tra Backend đã chạy chưa.")
     if res.status_code == 401 and token:
         st.session_state.clear()
-        st.session_state["notice"] = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại."
+        st.session_state["notice"] = "Phiên đăng nhập đã hết hạn hoặc mật khẩu vừa đổi, vui lòng đăng nhập lại."
         st.rerun()
     if not res.ok:
         raise ApiError(_message(res))
@@ -105,9 +106,14 @@ def start_page(title: str) -> dict:
         st.warning("Vui lòng đăng nhập từ trang chính.")
         st.stop()
     st.title(title)
+    # Luôn giữ chỗ cho thông báo: thêm bớt phần tử ở đây sẽ làm các tab bên dưới nhảy về tab đầu
+    notice = st.empty()
     if message := st.session_state.pop("flash", None):
-        st.success(message)
+        notice.success(message)
     return st.session_state["user"]
+
+
+MAX_PRICE = 10_000_000_000
 
 
 def money(value: float) -> str:
@@ -136,4 +142,4 @@ def variants() -> dict:
 
 
 def parse_imeis(text: str) -> list[str]:
-    return [line.strip() for line in text.splitlines() if line.strip()]
+    return [part for part in re.split(r"[\s,;]+", text) if part]

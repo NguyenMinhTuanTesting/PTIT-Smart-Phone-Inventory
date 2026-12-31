@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from ....core.database import get_db
 from ....core.security import current_user, require
 from ....models import ItemStatus, Role
+from ....schemas.common import MAX_INT, Id
 from ....schemas.inventory import (
     DefectiveRequest, InboundRequest, ItemResponse, OutboundRequest, OutboundResponse, StockResponse, StockRow,
 )
@@ -20,14 +21,14 @@ def list_stock(db: Session = Depends(get_db)):
 
 
 @router.get("/stock/{variant_id}", response_model=StockResponse)
-def check_stock(variant_id: int, db: Session = Depends(get_db)):
+def check_stock(variant_id: Id, db: Session = Depends(get_db)):
     return inventory_service.get_stock(db, variant_id)
 
 
 @router.get("/items", response_model=List[ItemResponse])
 def search_items(
-    imei: str | None = None, variant_id: int | None = None, status: ItemStatus | None = None,
-    skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=1000), db: Session = Depends(get_db),
+    imei: str | None = None, variant_id: Id | None = None, status: ItemStatus | None = None,
+    skip: int = Query(0, ge=0, le=MAX_INT), limit: int = Query(100, ge=1, le=1000), db: Session = Depends(get_db),
 ):
     return inventory_service.search_items(db, imei, variant_id, status, skip, limit)
 

@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from api_client import STATUS, blanks, get, money, parse_imeis, start_page, submit, variants
+from api_client import MAX_PRICE, STATUS, blanks, get, money, parse_imeis, start_page, submit, variants
 
 user = start_page("📦 Nhập / xuất kho")
 role = user["role"]
@@ -12,10 +12,13 @@ in_stock = {s["sku"]: s["in_stock_quantity"] for s in stock}
 
 
 def stock_tab():
+    if not stock:
+        st.info("Chưa có SKU nào. Quản lý thêm hãng, sản phẩm và SKU ở trang Danh mục.")
+        return
     st.dataframe(
         pd.DataFrame(stock)[["sku", "product_name", "in_stock_quantity", "on_order_quantity"]].rename(columns={
             "sku": "SKU", "product_name": "Sản phẩm", "in_stock_quantity": "Trong kho", "on_order_quantity": "Đang về",
-        }) if stock else pd.DataFrame(),
+        }),
         hide_index=True, width="stretch",
     )
 
@@ -27,10 +30,10 @@ def inbound_tab():
     with st.form("inbound"):
         supplier = st.text_input("Nhà cung cấp", "Nhà phân phối chính hãng")
         price = st.number_input(
-            "Giá nhập một máy (đ)", min_value=1, step=100_000, value=max(1, round(skus[sku]["base_price"] * 0.7)),
+            "Giá nhập một máy (đ)", min_value=1, max_value=MAX_PRICE, step=100_000, value=max(1, round(skus[sku]["base_price"] * 0.7)),
             key=f"in_price_{sku}",
         )
-        text = st.text_area("Danh sách IMEI, mỗi dòng một IMEI gồm 15 chữ số", height=180)
+        text = st.text_area("Danh sách IMEI, mỗi IMEI gồm 15 chữ số, cách nhau bằng dấu phẩy hoặc xuống dòng", height=180)
         if st.form_submit_button("Nhập kho", type="primary"):
             imeis = parse_imeis(text)
             if not imeis:

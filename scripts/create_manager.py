@@ -12,7 +12,7 @@ from pydantic import ValidationError
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from backend.app.core.database import SessionLocal
-from backend.app.core.security import hash_password
+from backend.app.core.security import find_user, hash_password
 from backend.app.models import Role, User
 from backend.app.schemas.auth import UserCreate
 
@@ -29,7 +29,7 @@ def main():
     except ValidationError as exc:
         raise SystemExit("; ".join(f"{e['loc'][0]}: {e['msg']}" for e in exc.errors()))
     with SessionLocal() as db:
-        if db.query(User.id).filter(User.username == data.username).first():
+        if find_user(db, data.username):
             raise SystemExit("Tên đăng nhập đã tồn tại")
         db.add(User(
             username=data.username, full_name=data.full_name, role=data.role,

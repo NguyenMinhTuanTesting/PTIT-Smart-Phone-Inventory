@@ -24,6 +24,8 @@ Nguồn yêu cầu: tiểu luận giữa kỳ của nhóm 5. Mục có dấu (*)
 **Kho**
 - IMEI gồm đúng 15 chữ số, duy nhất toàn hệ thống. Một IMEI lỗi thì cả lô bị từ chối.
 - Máy đi từ `IN_STOCK` sang `SOLD` hoặc `DEFECTIVE`, không quay lại.
+- Giá từ 1 đồng đến 10 tỷ đồng một máy (*).
+- Tên hãng, mã SKU, tên đăng nhập và tên sản phẩm trong cùng hãng không được trùng, không phân biệt hoa thường (*).
 - Giá bán luôn lấy từ giá niêm yết trong CSDL. Máy nhập trước được bán trước (*).
 
 **Đơn đặt hàng** (*)
@@ -47,5 +49,6 @@ Nguồn yêu cầu: tiểu luận giữa kỳ của nhóm 5. Mục có dấu (*)
 ## Giới hạn đã biết
 - Mô hình chỉ được kiểm chứng trên dữ liệu mô phỏng.
 - Một kho duy nhất. Giao diện mất phiên đăng nhập khi tải lại trang (F5).
+- Nhân viên không tự đổi được mật khẩu, quản lý đặt lại giúp. Đặt lại mật khẩu thì mọi phiên cũ bị đăng xuất.
 - Chưa giới hạn số lần đăng nhập sai và chưa có HTTPS, nên chưa phù hợp để đưa lên Internet.
 - Tồn kho an toàn vẫn tính từ độ lệch chuẩn lịch sử, chưa dùng dự báo khoảng (quantile) như gợi ý ở mục 4.8.

@@ -7,6 +7,7 @@ from ....core.database import get_db
 from ....core.errors import NotFound
 from ....core.security import current_user, require
 from ....models import Brand
+from ....schemas.common import MAX_INT, Id
 from ....schemas.product import (
     BrandIn, BrandResponse, ProductIn, ProductResponse, ProductVariantResponse, VariantCreate, VariantIn,
 )
@@ -19,13 +20,13 @@ manager_only = [Depends(require())]
 
 @router.get("/", response_model=List[ProductResponse])
 def read_products(
-    skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=1000), db: Session = Depends(get_db)
+    skip: int = Query(0, ge=0, le=MAX_INT), limit: int = Query(100, ge=1, le=1000), db: Session = Depends(get_db)
 ):
     return product_service.get_products(db, skip=skip, limit=limit)
 
 
 @router.get("/{product_id}", response_model=ProductResponse)
-def read_product(product_id: int, db: Session = Depends(get_db)):
+def read_product(product_id: Id, db: Session = Depends(get_db)):
     product = product_service.get_product_by_id(db, product_id)
     if product is None:
         raise NotFound("Không tìm thấy sản phẩm")
@@ -43,12 +44,12 @@ def create_product(req: ProductIn, db: Session = Depends(get_db)):
 
 
 @router.put("/{product_id}", response_model=ProductResponse, dependencies=manager_only)
-def update_product(product_id: int, req: ProductIn, db: Session = Depends(get_db)):
+def update_product(product_id: Id, req: ProductIn, db: Session = Depends(get_db)):
     return _commit(db, product_service.save_product(db, req, product_id))
 
 
 @router.delete("/{product_id}", status_code=204, dependencies=manager_only)
-def delete_product(product_id: int, db: Session = Depends(get_db)):
+def delete_product(product_id: Id, db: Session = Depends(get_db)):
     product_service.delete_product(db, product_id)
     db.commit()
 
@@ -64,12 +65,12 @@ def create_brand(req: BrandIn, db: Session = Depends(get_db)):
 
 
 @catalog.put("/brands/{brand_id}", response_model=BrandResponse, dependencies=manager_only)
-def update_brand(brand_id: int, req: BrandIn, db: Session = Depends(get_db)):
+def update_brand(brand_id: Id, req: BrandIn, db: Session = Depends(get_db)):
     return _commit(db, product_service.save_brand(db, req, brand_id))
 
 
 @catalog.delete("/brands/{brand_id}", status_code=204, dependencies=manager_only)
-def delete_brand(brand_id: int, db: Session = Depends(get_db)):
+def delete_brand(brand_id: Id, db: Session = Depends(get_db)):
     product_service.delete_brand(db, brand_id)
     db.commit()
 
@@ -80,11 +81,11 @@ def create_variant(req: VariantCreate, db: Session = Depends(get_db)):
 
 
 @catalog.put("/variants/{variant_id}", response_model=ProductVariantResponse, dependencies=manager_only)
-def update_variant(variant_id: int, req: VariantIn, db: Session = Depends(get_db)):
+def update_variant(variant_id: Id, req: VariantIn, db: Session = Depends(get_db)):
     return _commit(db, product_service.update_variant(db, variant_id, req))
 
 
 @catalog.delete("/variants/{variant_id}", status_code=204, dependencies=manager_only)
-def delete_variant(variant_id: int, db: Session = Depends(get_db)):
+def delete_variant(variant_id: Id, db: Session = Depends(get_db)):
     product_service.delete_variant(db, variant_id)
     db.commit()

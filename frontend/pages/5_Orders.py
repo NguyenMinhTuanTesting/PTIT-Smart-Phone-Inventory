@@ -26,6 +26,8 @@ def purchase_tab():
         } for o in orders]),
         hide_index=True, width="stretch",
     )
+    if len(orders) == 200:
+        st.caption("Chỉ hiện 200 đơn mới nhất, chọn trạng thái để thu hẹp.")
     by_id = {o["id"]: o for o in orders}
     order = by_id[st.selectbox("Xem đơn số", list(by_id))]
     st.subheader(f"Đơn số {order['id']}: {STATUS[order['status']]}")
@@ -46,7 +48,7 @@ def purchase_tab():
                 "SKU", list(waiting),
                 format_func=lambda s: f"{s} (còn chờ {waiting[s]['quantity'] - waiting[s]['received_quantity']} máy)",
             )
-            text = st.text_area("Danh sách IMEI, mỗi dòng một IMEI gồm 15 chữ số")
+            text = st.text_area("Danh sách IMEI, mỗi IMEI gồm 15 chữ số, cách nhau bằng dấu phẩy hoặc xuống dòng")
             if st.form_submit_button("Nhận hàng", type="primary"):
                 imeis = parse_imeis(text)
                 if not imeis:
@@ -86,6 +88,9 @@ def sales_tab():
     start = left.date_input("Từ ngày", date.today() - timedelta(days=30), format="DD/MM/YYYY")
     end = middle.date_input("Đến ngày", date.today(), format="DD/MM/YYYY")
     sku = right.selectbox("SKU", ["Tất cả", *skus])
+    if start > end:
+        st.error("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.")
+        return
     page = page_col.number_input("Trang", min_value=1, value=1)
     data = get(
         "/sales-orders", date_from=start, date_to=end, skip=(page - 1) * 100, limit=100,

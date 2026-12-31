@@ -7,9 +7,12 @@ Quản lý kho tới từng IMEI, dự báo nhu cầu bằng học máy và đ�
 
 ## Chạy thử nhanh (không cần Docker, không cần MySQL)
 
-Cần Python 3.10 trở lên. Trên Windows:
+Cần Python 3.10 trở lên và Git. Trên Windows:
 
 ```powershell
+git clone https://github.com/NguyenMinhTuanTesting/PTIT-Smart-Phone-Inventory.git
+cd PTIT-Smart-Phone-Inventory
+git checkout feat/hoan-thien-he-thong   # bỏ qua dòng này khi nhánh đã gộp vào main
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 .\.venv\Scripts\python scripts\run_demo.py
@@ -59,6 +62,13 @@ Mở cửa sổ khác để chạy giao diện, và cửa sổ thứ ba nếu mu
 .\.venv\Scripts\python scripts\benchmark_ga.py
 ```
 
+Test trên trình duyệt thật (Playwright, dùng Edge hoặc Chrome có sẵn, CSDL tạm riêng, khoảng 3-4 phút):
+
+```powershell
+.\.venv\Scripts\python -m pip install -r e2e\requirements.txt
+.\.venv\Scripts\python -m pytest e2e
+```
+
 Để chạy pytest trên MySQL, đặt `TEST_DATABASE_URL` trỏ tới một CSDL **chỉ dùng để test** (mọi bảng trong đó sẽ bị xóa).
 
 ## Cấu trúc
@@ -74,5 +84,6 @@ backend/app/
   tests/
 frontend/            giao diện Streamlit, chỉ gọi API
 migrations/          phiên bản cấu trúc CSDL (Alembic)
+e2e/                 test trên trình duyệt thật
 scripts/             run_demo, seed_data, create_manager, smoke_test, benchmark_ga, verify_sales, check_db_connection
 ```

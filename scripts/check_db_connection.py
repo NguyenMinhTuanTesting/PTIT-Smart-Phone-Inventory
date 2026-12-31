@@ -22,6 +22,10 @@ def check_connection():
                 print(f"Result: {result.scalar()}")
                 return
         except Exception as e:
+            # Sai mật khẩu, thiếu quyền hoặc sai tên CSDL: chờ thêm cũng không khác đi
+            code = getattr(getattr(e, "orig", None), "args", [None])[0]
+            if code in (1044, 1045, 1049):
+                sys.exit(f"Không vào được CSDL, hãy xem lại MYSQL_* trong .env: {e.orig.args[1]}")
             print(f"Attempt {i+1}/{max_retries} failed. Retrying in 2 seconds...")
             time.sleep(2)
     
